@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>मेरा असिस्टेंट</title>
+<title>Mera Assistant</title>
 <style>
   body { font-family: sans-serif; background: #111; color: #eee; margin: 0; padding: 16px; }
   #log { height: 60vh; overflow-y: auto; border: 1px solid #333; border-radius: 8px; padding: 10px; }
@@ -15,15 +15,15 @@
 </style>
 </head>
 <body>
-<h3>मेरा असिस्टेंट</h3>
+<h3>Mera Assistant</h3>
 <div id="log"></div>
-<button id="mic">🎤 बोलो</button>
+<button id="mic">Bolo</button>
 <button id="keyBtn">API key</button>
-<button id="clearBtn">याददाश्त मिटाओ</button>
+<button id="clearBtn">Yaaddaasht mitao</button>
 
 <script>
 const log = document.getElementById('log');
-let history = JSON.parse(localStorage.getItem('history') || '[]');
+let history = JSON.parse(localStorage.getItem('ghistory') || '[]');
 
 function show(who, text) {
   const d = document.createElement('div');
@@ -32,7 +32,7 @@ function show(who, text) {
   log.appendChild(d);
   log.scrollTop = log.scrollHeight;
 }
-history.forEach(m => show(m.role === 'user' ? 'me' : 'ai', m.content));
+history.forEach(m => show(m.role === 'user' ? 'me' : 'ai', m.parts[0].text));
 
 function speak(text) {
   const u = new SpeechSynthesisUtterance(text);
@@ -40,34 +40,29 @@ function speak(text) {
   speechSynthesis.speak(u);
 }
 
-async function askClaude(text) {
-  const key = localStorage.getItem('apikey');
-  if (!key) { show('ai', 'पहले API key डालो।'); return; }
-  history.push({ role: 'user', content: text });
+async function askGemini(text) {
+  const key = localStorage.getItem('gkey');
+  if (!key) { show('ai', 'Pehle API key daalo.'); return; }
+  history.push({ role: 'user', parts: [{ text: text }] });
   try {
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
+    const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=' + key;
+    const res = await fetch(url, {
       method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-api-key': key,
-        'anthropic-version': '2023-06-01',
-        'anthropic-dangerous-direct-browser-access': 'true'
-      },
+      headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        model: 'claude-sonnet-4-5',
-        max_tokens: 500,
-        system: 'तुम एक वॉइस असिस्टेंट हो। हिंदी में छोटे जवाब दो, बोलचाल की भाषा में।',
-        messages: history.slice(-20)
+        systemInstruction: { parts: [{ text: 'Tum ek voice assistant ho. Hindi mein chhote jawab do, bolchaal ki bhasha mein.' }] },
+        contents: history.slice(-20)
       })
     });
     const data = await res.json();
-    const reply = data.content[0].text;
-    history.push({ role: 'assistant', content: reply });
-    localStorage.setItem('history', JSON.stringify(history));
+    if (!data.candidates) { show('ai', 'Error: ' + JSON.stringify(data)); return; }
+    const reply = data.candidates[0].content.parts[0].text;
+    history.push({ role: 'model', parts: [{ text: reply }] });
+    localStorage.setItem('ghistory', JSON.stringify(history));
     show('ai', reply);
     speak(reply);
   } catch (e) {
-    show('ai', 'गड़बड़ हो गई: ' + e.message);
+    show('ai', 'Gadbad ho gayi: ' + e.message);
   }
 }
 
@@ -77,17 +72,17 @@ rec.lang = 'hi-IN';
 rec.onresult = e => {
   const text = e.results[0][0].transcript;
   show('me', text);
-  askClaude(text);
+  askGemini(text);
 };
 document.getElementById('mic').onclick = () => rec.start();
 
 document.getElementById('keyBtn').onclick = () => {
-  const k = prompt('अपनी API key चिपकाओ:');
-  if (k) localStorage.setItem('apikey', k.trim());
+  const k = prompt('Apni Gemini API key chipkao:');
+  if (k) localStorage.setItem('gkey', k.trim());
 };
 document.getElementById('clearBtn').onclick = () => {
   history = [];
-  localStorage.removeItem('history');
+  localStorage.removeItem('ghistory');
   log.innerHTML = '';
 };
 </script>
