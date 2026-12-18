@@ -1,1 +1,95 @@
-https://claude.ai/code/artifact/4799c84e-f93a-4fb7-9b83-0ebca0e806be
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>मेरा असिस्टेंट</title>
+<style>
+  body { font-family: sans-serif; background: #111; color: #eee; margin: 0; padding: 16px; }
+  #log { height: 60vh; overflow-y: auto; border: 1px solid #333; border-radius: 8px; padding: 10px; }
+  .me { color: #8cf; margin: 8px 0; }
+  .ai { color: #cfc; margin: 8px 0; }
+  button { font-size: 18px; padding: 14px 20px; border-radius: 10px; border: 0; margin: 8px 4px 0 0; }
+  #mic { background: #2a7; color: #fff; width: 100%; }
+  #keyBtn, #clearBtn { background: #444; color: #fff; }
+</style>
+</head>
+<body>
+<h3>मेरा असिस्टेंट</h3>
+<div id="log"></div>
+<button id="mic">🎤 बोलो</button>
+<button id="keyBtn">API key</button>
+<button id="clearBtn">याददाश्त मिटाओ</button>
+
+<script>
+const log = document.getElementById('log');
+let history = JSON.parse(localStorage.getItem('history') || '[]');
+
+function show(who, text) {
+  const d = document.createElement('div');
+  d.className = who;
+  d.textContent = text;
+  log.appendChild(d);
+  log.scrollTop = log.scrollHeight;
+}
+history.forEach(m => show(m.role === 'user' ? 'me' : 'ai', m.content));
+
+function speak(text) {
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'hi-IN';
+  speechSynthesis.speak(u);
+}
+
+async function askClaude(text) {
+  const key = localStorage.getItem('apikey');
+  if (!key) { show('ai', 'पहले API key डालो।'); return; }
+  history.push({ role: 'user', content: text });
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-api-key': key,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true'
+      },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-5',
+        max_tokens: 500,
+        system: 'तुम एक वॉइस असिस्टेंट हो। हिंदी में छोटे जवाब दो, बोलचाल की भाषा में।',
+        messages: history.slice(-20)
+      })
+    });
+    const data = await res.json();
+    const reply = data.content[0].text;
+    history.push({ role: 'assistant', content: reply });
+    localStorage.setItem('history', JSON.stringify(history));
+    show('ai', reply);
+    speak(reply);
+  } catch (e) {
+    show('ai', 'गड़बड़ हो गई: ' + e.message);
+  }
+}
+
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const rec = new SR();
+rec.lang = 'hi-IN';
+rec.onresult = e => {
+  const text = e.results[0][0].transcript;
+  show('me', text);
+  askClaude(text);
+};
+document.getElementById('mic').onclick = () => rec.start();
+
+document.getElementById('keyBtn').onclick = () => {
+  const k = prompt('अपनी API key चिपकाओ:');
+  if (k) localStorage.setItem('apikey', k.trim());
+};
+document.getElementById('clearBtn').onclick = () => {
+  history = [];
+  localStorage.removeItem('history');
+  log.innerHTML = '';
+};
+</script>
+</body>
+</html>
